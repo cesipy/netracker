@@ -1,0 +1,6 @@
+[Unit]
+Description=netusage daily prune (roll old samples into daily_totals)
+
+[Service]
+Type=oneshot
+ExecStart=__PYTHON_BIN__ __SCRIPT_PATH__ prune

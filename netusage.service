@@ -1,0 +1,11 @@
+[Unit]
+Description=netusage per-network usage logger
+After=network.target
+
+[Service]
+ExecStart=__PYTHON_BIN__ __SCRIPT_PATH__ log
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
