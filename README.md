@@ -61,3 +61,8 @@ happened yet. `--days` and `--month` can't be combined.
 ## Uninstall
 - macOS: `launchctl unload ~/Library/LaunchAgents/com.cedric.netusage.plist && rm ~/Library/LaunchAgents/com.cedric.netusage.plist`
 - Linux: `systemctl --user disable --now netusage.service netusage-prune.timer`
+
+
+## Todos
+- [ ] rename to netracker
+- [ ] bug that a wifi is called "unknown"
