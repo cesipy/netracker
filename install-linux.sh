@@ -14,11 +14,21 @@ cp "$SCRIPT_DIR/netusage.py" "$INSTALL_DIR/netusage.py"
 chmod +x "$INSTALL_DIR/netusage.py"
 
 # Isolated venv so psutil doesn't need a system-wide/--user pip install
-# (avoids PEP 668 "externally managed environment" failures). If this
-# fails with "ensurepip is not available", install python3-venv first:
-#   sudo apt install python3-venv
-if [ ! -x "$VENV_DIR/bin/python3" ]; then
-    python3 -m venv "$VENV_DIR"
+# (avoids PEP 668 "externally managed environment" failures). A failed venv
+# creation can leave bin/python3 behind without pip, so validate both before
+# reusing it and rebuild incomplete environments.
+if [ ! -x "$VENV_DIR/bin/python3" ] || \
+   ! "$VENV_DIR/bin/python3" -m pip --version >/dev/null 2>&1; then
+    if [ -e "$VENV_DIR" ]; then
+        echo "Repairing incomplete Python virtual environment..."
+    fi
+    if ! python3 -m venv --clear "$VENV_DIR"; then
+        echo >&2
+        echo "Could not create the Python virtual environment." >&2
+        echo "On Ubuntu/Debian, install venv support and run this installer again:" >&2
+        echo "  sudo apt install python3-venv" >&2
+        exit 1
+    fi
 fi
 PYTHON_BIN="$VENV_DIR/bin/python3"
 "$PYTHON_BIN" -m pip install -q --upgrade pip psutil
