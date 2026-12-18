@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sqlite3
 import sys
+import tempfile
 import time
 from datetime import date, datetime, timedelta
 
@@ -66,18 +67,69 @@ def _macos_wifi_device(hardware_ports):
     return WIFI_IFACE_MACOS_FALLBACK
 
 
+SSID_HELPER_APP = os.path.expanduser("~/Applications/NetusageSSID.app")
+SSID_HELPER_BACKOFF_SECONDS = 3600
+_ssid_helper_disabled_until = 0.0
+
+
+def _macos_ssid_via_helper():
+    """Ask the NetusageSSID helper app (see ssid-helper/) for the SSID.
+
+    Since macOS 14.4 the SSID is only visible to processes with Location
+    Services access, which a plain CLI Python can't get. The helper is a tiny
+    app bundle that can. It must be started through LaunchServices (`open`):
+    executed directly, macOS attributes it to the calling process and
+    redacts the SSID even though the app itself is authorized.
+    """
+    global _ssid_helper_disabled_until
+    if not os.path.isdir(SSID_HELPER_APP) or time.time() < _ssid_helper_disabled_until:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        out_path = os.path.join(tmp, "out")
+        err_path = os.path.join(tmp, "err")
+        try:
+            subprocess.run(
+                ["open", "-g", "-n", "-W", "--stdout", out_path,
+                 "--stderr", err_path, SSID_HELPER_APP],
+                capture_output=True, timeout=30,
+            )
+            with open(out_path) as f:
+                ssid = f.read().strip()
+            with open(err_path) as f:
+                err = f.read().strip()
+        except (subprocess.SubprocessError, OSError):
+            return None
+    if err in ("location access denied", "timeout"):
+        # No permission (yet): don't stall every poll waiting on the helper.
+        print(f"netusage: SSID helper: {err}; retrying in "
+              f"{SSID_HELPER_BACKOFF_SECONDS // 60} min", file=sys.stderr, flush=True)
+        _ssid_helper_disabled_until = time.time() + SSID_HELPER_BACKOFF_SECONDS
+    return ssid or None
+
+
 def _macos_ssid(wifi_device):
+    ssid = _macos_ssid_via_helper()
+    if ssid:
+        return ssid
+    # Fallback without the helper. networksetup -getairportnetwork misreports
+    # "not associated" for CLI callers on recent macOS; ipconfig getsummary at
+    # least reports the SSID on systems where it isn't redacted.
     try:
         out = subprocess.run(
-            ["networksetup", "-getairportnetwork", wifi_device],
+            ["ipconfig", "getsummary", wifi_device],
             capture_output=True, text=True, timeout=5,
-        ).stdout.strip()
+        ).stdout
     except (subprocess.SubprocessError, OSError):
         return None
-    prefix = "Current Wi-Fi Network: "
-    if out.startswith(prefix):
-        ssid = out[len(prefix):].strip()
-        return ssid or None
+    for line in out.splitlines():
+        line = line.strip()
+        if line.startswith("SSID :"):
+            ssid = line.split(":", 1)[1].strip()
+            # macOS redacts the SSID for processes without Location access:
+            # connected to Wi-Fi, but we can't tell which network.
+            if ssid == "<redacted>":
+                return "unknown-wifi"
+            return ssid or None
     return None
 
 

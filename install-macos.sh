@@ -48,6 +48,27 @@ exec "$PYTHON_BIN" "$INSTALL_DIR/netusage.py" "\$@"
 WRAPPER
 chmod +x "$BIN_DIR/netusage"
 
+# SSID helper app: macOS only reveals the Wi-Fi name to apps with Location
+# Services access, which a CLI python can't get. Rebuild only when the
+# sources change, and ask for the permission once (a dialog pops up).
+SSID_APP="$HOME/Applications/NetusageSSID.app"
+SSID_STAMP="$INSTALL_DIR/ssid-helper.sha"
+SSID_SHA="$(cat "$SCRIPT_DIR/ssid-helper/ssid.swift" "$SCRIPT_DIR/ssid-helper/Info.plist" | shasum | cut -d' ' -f1)"
+if command -v swiftc >/dev/null 2>&1; then
+    if [ ! -d "$SSID_APP" ] || [ "$(cat "$SSID_STAMP" 2>/dev/null)" != "$SSID_SHA" ]; then
+        "$SCRIPT_DIR/ssid-helper/build.sh" "$SSID_APP"
+        echo "$SSID_SHA" > "$SSID_STAMP"
+    fi
+    echo "Requesting Location permission for NetusageSSID (click 'Allow' if asked)..."
+    SSID_OUT="$(mktemp)"
+    open -g -n -W --stdout "$SSID_OUT" --env NETUSAGE_SSID_TIMEOUT=120 "$SSID_APP" 2>/dev/null || true
+    SSID="$(cat "$SSID_OUT")"
+    rm -f "$SSID_OUT"
+    echo "SSID helper reports: ${SSID:-<nothing - not on Wi-Fi or permission denied>}"
+else
+    echo "swiftc not found (install Xcode Command Line Tools); Wi-Fi names will show as unknown-wifi." >&2
+fi
+
 sed -e "s#__PYTHON_BIN__#$PYTHON_BIN#g" \
     -e "s#__SCRIPT_PATH__#$INSTALL_DIR/netusage.py#g" \
     -e "s#__HOME__#$HOME#g" \

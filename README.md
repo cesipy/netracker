@@ -36,6 +36,21 @@ checking `psutil`'s `isup` flag, since macOS reports `isup=True` on empty
 Thunderbolt "Ethernet Adapter" ports even with nothing plugged in; the
 detection now also requires an assigned IPv4 address.
 
+**Known gotcha (macOS Wi-Fi names):** since macOS 14.4 the SSID is only
+visible to apps with Location Services access. Command-line tools get
+"not associated" (`networksetup -getairportnetwork`) or `<redacted>`
+(`ipconfig getsummary`), and a CLI Python can't be granted Location
+access. So `install-macos.sh` builds a tiny helper app,
+`~/Applications/NetusageSSID.app` (source in `ssid-helper/`, needs
+`swiftc` from the Xcode Command Line Tools), and asks for the permission
+once. Click **Allow**. The logger starts it via `open` on every poll; it
+has to go through LaunchServices, because when executed directly macOS
+attributes it to the calling process and still redacts the SSID. The grant
+is tied to the app's path, so don't move the bundle. Without the helper,
+Wi-Fi traffic is logged as `unknown-wifi`. If you clicked "Don't Allow",
+re-enable NetusageSSID under System Settings → Privacy & Security →
+Location Services.
+
 **Known gotcha (macOS + Homebrew Python):** if `install-macos.sh` fails with
 `No module named pip` after venv creation, your Homebrew Python has a
 mismatched `libexpat` that breaks `ensurepip` — a pre-existing Homebrew
@@ -65,4 +80,4 @@ happened yet. `--days` and `--month` can't be combined.
 
 ## Todos
 - [ ] rename to netracker
-- [ ] bug that a wifi is called "unknown"
+- [x] bug that a wifi is called "unknown"
